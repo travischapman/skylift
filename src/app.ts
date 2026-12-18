@@ -1,6 +1,14 @@
 import { Sfx } from "./audio";
 import { mountRig, type Rig } from "./character";
-import { EXERCISES, idlePose } from "./exercises";
+import {
+  advanceBook,
+  exerciseById,
+  exercisesFrom,
+  idlePose,
+  normalizeBook,
+  shuffleBook,
+  type Exercise,
+} from "./exercises";
 import { mountFinale, type FinaleScene } from "./finale";
 import {
   checkpointMessage,
@@ -16,6 +24,7 @@ import {
   todayKey,
   type Progress,
 } from "./storage";
+import { createWakeLock } from "./wakeLock";
 import {
   goHome,
   initialWorkout,
@@ -49,10 +58,19 @@ export function startApp(): void {
 
   const audio = new Sfx();
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let progress = loadProgress();
+  let progress = normalizeBook(loadProgress());
+  saveProgress(progress);
   audio.setMuted(progress.muted);
   let workout = initialWorkout();
+  let preview: Exercise[] = [];
   let demoCount = 0;
+  const wake = createWakeLock(navigator);
+  const syncWake = () => {
+    wake.sync(workout.phase === "workout" && !workout.paused);
+  };
+  document.addEventListener("visibilitychange", () => {
+    wake.onVisibility(document.visibilityState === "visible");
+  });
   let screen: Phase | null = null;
   let moveTime = 0;
   let shownSecond = -1;
@@ -82,7 +100,7 @@ export function startApp(): void {
 
     if (workout.phase === "home") {
       hero?.update(idlePose(t), t, HERO_ORIGIN);
-      EXERCISES.forEach((exercise, index) => {
+      preview.forEach((exercise, index) => {
         const phase = (t + index * 0.17) % (exercise.cycleMs / 1000);
         const wrapped = phase / (exercise.cycleMs / 1000);
         minis[index]?.update(exercise.poseAt(wrapped), t, MINI_ORIGIN);
@@ -115,8 +133,9 @@ export function startApp(): void {
         }
       }
       if (workout.phase === "workout") {
-        const exercise = EXERCISES[workout.index];
+        const exercise = exerciseById(workout.lineup[workout.index] ?? "");
         if (exercise && stage) {
+          stage.setProp(exercise.prop);
           const phase = (moveTime % (exercise.cycleMs / 1000)) / (exercise.cycleMs / 1000);
           stage.update(exercise.poseAt(phase), t, WORK_ORIGIN);
         }
@@ -128,14 +147,16 @@ export function startApp(): void {
   };
 
   const sync = () => {
-    if (workout.phase === screen) return;
-    teardown();
-    screen = workout.phase;
-    document.body.classList.toggle("locked", screen !== "home");
-    if (screen === "home") renderHome();
-    else if (screen === "workout") renderWorkout();
-    else if (screen === "checkpoint") renderCheckpoint();
-    else renderFinale();
+    if (workout.phase !== screen) {
+      teardown();
+      screen = workout.phase;
+      document.body.classList.toggle("locked", screen !== "home");
+      if (screen === "home") renderHome();
+      else if (screen === "workout") renderWorkout();
+      else if (screen === "checkpoint") renderCheckpoint();
+      else renderFinale();
+    }
+    syncWake();
   };
 
   const settle = (state: WorkoutState): WorkoutState => {
@@ -144,6 +165,8 @@ export function startApp(): void {
       const goal = progress.dailyGoal;
       const count = demoCount;
       const bonus = count > goal;
+      progress = advanceBook(progress);
+      saveProgress(progress);
       return routeFinish(
         { ...state, finishedCount: count, finishedGoal: goal, bonus },
         count >= goal && !bonus,
@@ -151,6 +174,7 @@ export function startApp(): void {
     }
     const result = completeWorkout(progress, todayKey());
     progress = result.progress;
+    progress = advanceBook(progress);
     saveProgress(progress);
     return routeFinish(
       {
@@ -180,6 +204,7 @@ export function startApp(): void {
   };
 
   const renderHome = () => {
+    preview = exercisesFrom(progress.routines[progress.equipment]);
     screenEl.innerHTML = `
       <main class="home">
         <div class="home-grid">
@@ -191,6 +216,7 @@ export function startApp(): void {
             <p class="eyebrow">A tiny workout with a giant finish</p>
             <h1>Lift your day up to the sky.</h1>
             ${dailyCard(progress)}
+            ${equipmentPicker(progress)}
             <div class="hero-frame sticker">
               <div id="hero-mount"></div>
             </div>
@@ -207,9 +233,12 @@ export function startApp(): void {
             <p class="mode-help" id="mode-help">${workout.demoMode ? "5 seconds each move — tries today’s goal, streak stays put" : "20 seconds each move"}</p>
           </section>
           <section class="moves">
-            <h2>Your five moves</h2>
+            <div class="moves-head">
+              <h2>Your five moves</h2>
+              <button class="btn btn-ghost btn-shuffle" id="shuffle" type="button">Shuffle</button>
+            </div>
             <ol class="move-list">
-              ${EXERCISES.map((exercise, index) => `
+              ${preview.map((exercise, index) => `
                 <li class="move sticker">
                   <div class="move-art" id="mini-${index}"></div>
                   <div>
@@ -225,16 +254,20 @@ export function startApp(): void {
     `;
     const heroMount = svgMount(screenEl.querySelector("#hero-mount")!, HERO_BOX, "xMidYMid meet", "Your workout buddy waving hello");
     hero = mountRig(heroMount);
-    minis = EXERCISES.map((_, index) => {
+    hero.setProp("none");
+    minis = preview.map((exercise, index) => {
       const mount = svgMount(screenEl.querySelector(`#mini-${index}`)!, MINI_BOX, "xMidYMax meet", "");
       mount.removeAttribute("role");
       mount.setAttribute("aria-hidden", "true");
-      return mountRig(mount, { trails: false });
+      const rig = mountRig(mount, { trails: false });
+      rig.setProp(exercise.prop);
+      return rig;
     });
     screenEl.querySelector("#start")!.addEventListener("click", () => {
       audio.unlock();
       moveTime = 0;
       shownSecond = -1;
+      workout = { ...workout, lineup: [...progress.routines[progress.equipment]] };
       const step = startWorkout(workout);
       workout = step.state;
       sync();
@@ -270,21 +303,36 @@ export function startApp(): void {
         repaintHome();
       });
     });
+    screenEl.querySelectorAll<HTMLButtonElement>("[data-equip]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const equipment = button.dataset.equip === "dumbbells" ? "dumbbells" : "bodyweight";
+        if (equipment === progress.equipment) return;
+        progress = { ...progress, equipment };
+        saveProgress(progress);
+        repaintHome();
+      });
+    });
+    screenEl.querySelector("#shuffle")!.addEventListener("click", () => {
+      progress = shuffleBook(progress);
+      saveProgress(progress);
+      repaintHome();
+    });
     bindMute(screenEl);
   };
 
   const renderWorkout = () => {
-    const exercise = EXERCISES[workout.index];
+    const moves = exercisesFrom(workout.lineup);
+    const exercise = moves[workout.index] ?? moves[0];
     screenEl.innerHTML = `
       <section class="workout" style="--accent:${exercise.accent}">
         <header class="topbar">
           <button class="icon-btn" id="end" type="button" aria-label="Back to home">
             ${homeIcon()}
           </button>
-          <div class="dots" id="dots">${dots(workout.index)}</div>
+          <div class="dots" id="dots">${dots(workout.index, moves)}</div>
           ${muteButton()}
         </header>
-        <p class="count" id="count">Move ${workout.index + 1} of ${EXERCISES.length}</p>
+        <p class="count" id="count">Move ${workout.index + 1} of ${moves.length}</p>
         <h1 id="move-name">${exercise.name}</h1>
         <p class="cue" id="cue">${exercise.cue}</p>
         <div class="stage" id="stage"></div>
@@ -307,10 +355,12 @@ export function startApp(): void {
     const mount = svgMount(screenEl.querySelector("#stage")!, WORK_BOX, "xMidYMax meet", `${exercise.name}. ${exercise.cue}`);
     drawMat(mount);
     stage = mountRig(mount);
+    stage.setProp(exercise.prop);
     paintTimer(true);
     screenEl.querySelector("#pause")!.addEventListener("click", () => {
       workout = togglePause(workout);
       paintPause();
+      syncWake();
     });
     screenEl.querySelector("#next")!.addEventListener("click", () => skip());
     screenEl.querySelector("#end")!.addEventListener("click", () => {
@@ -356,6 +406,7 @@ export function startApp(): void {
       audio.unlock();
       moveTime = 0;
       shownSecond = -1;
+      workout = { ...workout, lineup: [...progress.routines[progress.equipment]] };
       workout = startWorkout(workout).state;
       sync();
     };
@@ -441,7 +492,8 @@ export function startApp(): void {
   };
 
   const paintWorkout = () => {
-    const exercise = EXERCISES[workout.index];
+    const moves = exercisesFrom(workout.lineup);
+    const exercise = moves[workout.index];
     const section = screenEl.querySelector<HTMLElement>(".workout");
     if (!exercise || !section) return;
     section.style.setProperty("--accent", exercise.accent);
@@ -449,10 +501,11 @@ export function startApp(): void {
     const name = screenEl.querySelector("#move-name");
     const cue = screenEl.querySelector("#cue");
     const dotsEl = screenEl.querySelector("#dots");
-    if (count) count.textContent = `Move ${workout.index + 1} of ${EXERCISES.length}`;
+    if (count) count.textContent = `Move ${workout.index + 1} of ${moves.length}`;
     if (name) name.textContent = exercise.name;
     if (cue) cue.textContent = exercise.cue;
-    if (dotsEl) dotsEl.innerHTML = dots(workout.index);
+    if (dotsEl) dotsEl.innerHTML = dots(workout.index, moves);
+    if (exercise) stage?.setProp(exercise.prop);
     const stageSvg = screenEl.querySelector("#stage svg");
     stageSvg?.setAttribute("aria-label", `${exercise.name}. ${exercise.cue}`);
     paintPause();
@@ -522,6 +575,7 @@ export function startApp(): void {
       event.preventDefault();
       workout = togglePause(workout);
       paintPause();
+      syncWake();
     } else if (event.code === "ArrowRight" && workout.phase === "workout") {
       skip();
     } else if (event.key === "Escape" && workout.phase !== "home") {
@@ -539,11 +593,24 @@ function streakLabel(days: number): string {
   return days === 1 ? "1 day" : `${days} days`;
 }
 
-function dots(index: number): string {
-  return EXERCISES.map((exercise, i) => {
+function dots(index: number, moves: readonly { name: string }[]): string {
+  return moves.map((exercise, i) => {
     const state = i < index ? "done" : i === index ? "now" : "";
     return `<span class="dot ${state}" title="${exercise.name}"></span>`;
   }).join("");
+}
+
+function equipmentPicker(progress: Progress): string {
+  const bells = progress.equipment === "dumbbells";
+  return `
+    <div class="equip" role="group" aria-label="Equipment">
+      <button type="button" data-equip="bodyweight" aria-pressed="${bells ? "false" : "true"}">No Weights</button>
+      <button type="button" data-equip="dumbbells" aria-pressed="${bells ? "true" : "false"}">
+        <span>Light Dumbbells</span>
+        <small>5–10 lb · Slow & steady</small>
+      </button>
+    </div>
+  `;
 }
 
 function svgMount(host: Element, viewBox: string, ratio: string, label: string): SVGSVGElement {

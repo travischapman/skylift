@@ -1,3 +1,5 @@
+import type { Equipment } from "./exercises";
+
 const KEY = "skylift.v1";
 
 export const GOAL_CHOICES = [2, 3, 4, 5] as const;
@@ -21,6 +23,12 @@ export type Progress = {
   dailyGoal: DailyGoal;
   /** Workouts finished on one local day. A new date starts the count over. */
   daily: DailyLog | null;
+  /** No Weights or Light Dumbbells. Both count the same toward the daily goal. */
+  equipment: Equipment;
+  /** The five moves currently shown for each mode. */
+  routines: Record<Equipment, string[]>;
+  /** The lineup last used for each mode, so the next one can be different. */
+  played: Record<Equipment, string[] | null>;
 };
 
 export type Completion = {
@@ -42,6 +50,9 @@ export const EMPTY_PROGRESS: Progress = {
   muted: false,
   dailyGoal: DEFAULT_GOAL,
   daily: null,
+  equipment: "bodyweight",
+  routines: { bodyweight: [], dumbbells: [] },
+  played: { bodyweight: null, dumbbells: null },
 };
 
 export function todayKey(date = new Date()): string {
@@ -185,12 +196,27 @@ function sanitizeDaily(value: unknown): DailyLog | null {
   };
 }
 
+function sanitizeIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length < 48).slice(0, 8);
+}
+
+function sanitizeEquipment(value: unknown): Equipment {
+  return value === "dumbbells" ? "dumbbells" : "bodyweight";
+}
+
 function sanitize(value: unknown): Progress {
   if (!value || typeof value !== "object") return { ...EMPTY_PROGRESS };
   const raw = value as Partial<Progress>;
   const streak = Number(raw.streak);
   const total = Number(raw.totalWorkouts);
   const date = raw.lastCompletedDate;
+  const routines = raw.routines;
+  const played = raw.played;
+  const bodyweight = sanitizeIds(routines && typeof routines === "object" ? routines.bodyweight : []);
+  const dumbbells = sanitizeIds(routines && typeof routines === "object" ? routines.dumbbells : []);
+  const playedBody = sanitizeIds(played && typeof played === "object" ? played.bodyweight : null);
+  const playedBells = sanitizeIds(played && typeof played === "object" ? played.dumbbells : null);
   return {
     streak: Number.isFinite(streak) && streak > 0 ? Math.floor(streak) : 0,
     totalWorkouts: Number.isFinite(total) && total > 0 ? Math.floor(total) : 0,
@@ -198,6 +224,12 @@ function sanitize(value: unknown): Progress {
     muted: raw.muted === true,
     dailyGoal: sanitizeGoal(raw.dailyGoal),
     daily: sanitizeDaily(raw.daily),
+    equipment: sanitizeEquipment(raw.equipment),
+    routines: { bodyweight, dumbbells },
+    played: {
+      bodyweight: playedBody.length ? playedBody : null,
+      dumbbells: playedBells.length ? playedBells : null,
+    },
   };
 }
 

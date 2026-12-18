@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { EXERCISES, exerciseById } from "../src/exercises";
+import {
+  BODYWEIGHT,
+  DUMBBELLS,
+  EXERCISES,
+  advanceBook,
+  exerciseById,
+  normalizeBook,
+  pickLineup,
+  sameMoveSet,
+  shuffleBook,
+} from "../src/exercises";
 import { METRICS, ikArm, polar, pose, poseToPoints, presentPose, solePoint } from "../src/pose";
 
 const STARTER_IDS = [
@@ -25,7 +35,7 @@ describe("exercise registry", () => {
 
   it("gives every move a unique id, a cue, a cycle, and an accent", () => {
     const ids = new Set<string>();
-    for (const exercise of EXERCISES) {
+    for (const exercise of [...EXERCISES, ...DUMBBELLS]) {
       expect(exercise.name.trim().length).toBeGreaterThan(0);
       expect(exercise.cue.trim().length).toBeGreaterThan(0);
       expect(exercise.cycleMs).toBeGreaterThan(400);
@@ -44,13 +54,63 @@ describe("exercise registry", () => {
     expect(exerciseById("superhero-reach")?.cue).toBe("Reach tall, hero of the sky!");
   });
 
+  it("keeps a deep bodyweight library and a slow dumbbell library", () => {
+    expect(BODYWEIGHT.length).toBeGreaterThanOrEqual(10);
+    expect(BODYWEIGHT.slice(0, 5).map((exercise) => exercise.id)).toEqual(STARTER_IDS);
+    expect(BODYWEIGHT.every((exercise) => exercise.prop === "none")).toBe(true);
+    expect(DUMBBELLS.length).toBeGreaterThanOrEqual(8);
+    expect(DUMBBELLS.slice(0, 5).map((exercise) => [exercise.name, exercise.cue])).toEqual([
+      ["Bicep Curls", "Keep elbows tucked and curl slowly!"],
+      ["Goblet Squats", "Hold one weight at your chest and sit back!"],
+      ["Farmer's March", "Stand tall, weights at your sides, and march!"],
+      ["Front Raises", "Lift gently to shoulder height — slow and steady!"],
+      ["Tiptoe Raises", "Weights at your sides, rise up on your tiptoes!"],
+    ]);
+    expect(DUMBBELLS.every((exercise) => exercise.prop === "pair" || exercise.prop === "single")).toBe(true);
+    expect(exerciseById("goblet-squats")?.prop).toBe("single");
+    expect(exerciseById("bicep-curls")?.prop).toBe("pair");
+    for (const exercise of DUMBBELLS) {
+      expect(exercise.cycleMs).toBeGreaterThanOrEqual(2000);
+      finitePose(0.2, exercise.id);
+      finitePose(0.7, exercise.id);
+    }
+  });
+
+  it("picks a fresh balanced five and will not repeat that exact lineup", () => {
+    const first = pickLineup(BODYWEIGHT, null, () => 0);
+    const ids = first.map((exercise) => exercise.id);
+    expect(ids).toHaveLength(5);
+    expect(new Set(ids).size).toBe(5);
+    const focuses = first.map((exercise) => exercise.focus);
+    expect(focuses.filter((focus) => focus === "legs").length).toBeGreaterThan(0);
+    expect(focuses.filter((focus) => focus === "arms").length).toBeGreaterThan(0);
+    const second = pickLineup(BODYWEIGHT, ids, () => 0);
+    expect(sameMoveSet(second.map((exercise) => exercise.id), ids)).toBe(false);
+
+    const book = normalizeBook({
+      equipment: "dumbbells" as const,
+      routines: { bodyweight: [], dumbbells: [] },
+      played: { bodyweight: null, dumbbells: null },
+    }, () => 0.2);
+    expect(book.routines.dumbbells).toHaveLength(5);
+    expect(book.routines.bodyweight).toHaveLength(5);
+    const shuffled = shuffleBook(book, () => 0.85);
+    expect(sameMoveSet(shuffled.routines.dumbbells, book.routines.dumbbells)).toBe(false);
+    const advanced = advanceBook(book, () => 0.4);
+    expect(advanced.played.dumbbells).toEqual(book.routines.dumbbells);
+    expect(sameMoveSet(advanced.routines.dumbbells, book.routines.dumbbells)).toBe(false);
+    expect(advanced.routines.bodyweight).toEqual(book.routines.bodyweight);
+  });
+
   it("animates every move — the pose actually changes across the loop", () => {
-    for (const exercise of EXERCISES) {
+    for (const exercise of [...EXERCISES, ...DUMBBELLS]) {
       const a = exercise.poseAt(0);
       const b = exercise.poseAt(0.25);
       const delta =
         Math.abs(a.lua - b.lua) +
         Math.abs(a.rua - b.rua) +
+        Math.abs(a.lfa - b.lfa) +
+        Math.abs(a.rfa - b.rfa) +
         Math.abs(a.lth - b.lth) +
         Math.abs(a.rth - b.rth) +
         Math.abs(a.y - b.y) +

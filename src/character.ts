@@ -74,8 +74,12 @@ function outlined(node: SVGElement, width = 2.6): void {
 
 export type DrawnPose = { pose: Pose; points: BodyPoints };
 
+export type PropKind = "none" | "pair" | "single";
+
 export type Rig = {
   update: (raw: Pose, time: number, origin: Pt) => DrawnPose;
+  /** Show mini dumbbells in the hands. `single` is one weight held by both hands. */
+  setProp: (prop: PropKind) => void;
   destroy: () => void;
 };
 
@@ -149,8 +153,14 @@ export function mountRig(parent: SVGElement, options: { shadow?: boolean; trails
   const thumbL = el("circle", { r: "6.5", fill: SKIN });
   const thumbR = el("circle", { r: "6.5", fill: SKIN });
   for (const node of [palmL, palmR, thumbL, thumbR]) outlined(node, 2.2);
-  handL.append(thumbL, palmL);
-  handR.append(thumbR, palmR);
+  const bellL = makeDumbbell(false);
+  const bellR = makeDumbbell(true);
+  const bellSingle = makeDumbbell(false);
+  bellL.setAttribute("transform", "translate(0 9)");
+  bellR.setAttribute("transform", "translate(0 9)");
+  bellSingle.setAttribute("transform", "scale(1.45)");
+  handL.append(thumbL, palmL, bellL);
+  handR.append(thumbR, palmR, bellR);
 
   const head = el("g");
   const hairCap = el("path", {
@@ -233,7 +243,7 @@ export function mountRig(parent: SVGElement, options: { shadow?: boolean; trails
     thighL, thighR, kneeL, kneeR, shinL, shinR, shoeL, shoeR,
     shorts, shortStripeL, shortStripeR, waist, shoulderL, shoulderR, torso, jerseyL, jerseyR, collar, emblem, neck,
     armL, armR, elbowL, elbowR, foreL, foreR, handL, handR,
-    head,
+    head, bellSingle,
     ...dust,
     ...sweat,
     ...sparkles,
@@ -244,6 +254,7 @@ export function mountRig(parent: SVGElement, options: { shadow?: boolean; trails
   else parent.append(defs);
   parent.append(...(withShadow ? [shadow] : []), root);
 
+  let prop: PropKind = "none";
   const history: Record<TrailName, Pt[]> = { lhand: [], rhand: [], lfoot: [], rfoot: [] };
   let prevY = 0;
   let prevTime = 0;
@@ -326,6 +337,16 @@ export function mountRig(parent: SVGElement, options: { shadow?: boolean; trails
     place(elbowR, pts.relbow, 10.5 * bulk);
     handL.setAttribute("transform", `translate(${pts.lhand.x} ${pts.lhand.y}) rotate(${pts.lforeAbs})`);
     handR.setAttribute("transform", `translate(${pts.rhand.x} ${pts.rhand.y}) rotate(${pts.rforeAbs})`);
+    const showPair = prop === "pair";
+    const showSingle = prop === "single";
+    bellL.setAttribute("opacity", showPair ? "1" : "0");
+    bellR.setAttribute("opacity", showPair ? "1" : "0");
+    bellSingle.setAttribute("opacity", showSingle ? "1" : "0");
+    if (showSingle) {
+      const x = (pts.lhand.x + pts.rhand.x) / 2;
+      const y = (pts.lhand.y + pts.rhand.y) / 2 + 6;
+      bellSingle.setAttribute("transform", `translate(${x} ${y}) scale(1.45)`);
+    }
     thumbL.setAttribute("cx", "-9");
     thumbL.setAttribute("cy", "-7");
     thumbR.setAttribute("cx", "9");
@@ -427,12 +448,37 @@ export function mountRig(parent: SVGElement, options: { shadow?: boolean; trails
 
   return {
     update,
+    setProp(next) {
+      prop = next;
+    },
     destroy() {
       defs.remove();
       shadow.remove();
       root.remove();
     },
   };
+}
+
+function makeDumbbell(swap: boolean): SVGGElement {
+  const g = el("g", { "aria-hidden": "true" });
+  const bar = el("rect", {
+    x: "-16",
+    y: "-4",
+    width: "32",
+    height: "8",
+    rx: "4",
+    fill: WHITE,
+  });
+  outlined(bar, 2.2);
+  const left = el("circle", { cx: "-16", cy: "0", r: "11", fill: swap ? "#ff5d78" : BAND });
+  const right = el("circle", { cx: "16", cy: "0", r: "11", fill: swap ? BAND : "#ff5d78" });
+  outlined(left, 2);
+  outlined(right, 2);
+  const shineL = el("circle", { cx: "-19", cy: "-3.2", r: "2.6", fill: WHITE, opacity: "0.85", stroke: "none" });
+  const shineR = el("circle", { cx: "13", cy: "-3.2", r: "2.6", fill: WHITE, opacity: "0.85", stroke: "none" });
+  g.append(bar, left, right, shineL, shineR);
+  g.setAttribute("opacity", "0");
+  return g;
 }
 
 function place(node: SVGCircleElement, p: Pt, r: number): void {

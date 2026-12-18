@@ -1,4 +1,4 @@
-import { EXERCISES } from "./exercises";
+import { ROUTINE_SIZE } from "./exercises";
 
 export const FULL_MOVE_MS = 20_000;
 export const DEMO_MOVE_MS = 5_000;
@@ -16,6 +16,8 @@ export type WorkoutState = {
   finishedCount: number;
   finishedGoal: number;
   bonus: boolean;
+  /** Move ids for this session. Empty until a workout starts. */
+  lineup: string[];
 };
 
 export type Transition = {
@@ -40,6 +42,7 @@ export function initialWorkout(): WorkoutState {
     finishedCount: 0,
     finishedGoal: 3,
     bonus: false,
+    lineup: [],
   };
 }
 
@@ -96,7 +99,7 @@ export function openReplay(state: WorkoutState): WorkoutState {
 
 function advance(state: WorkoutState): Transition {
   if (state.phase !== "workout") return done(state);
-  if (state.index >= EXERCISES.length - 1) return finishSession(state);
+  if (state.index >= ROUTINE_SIZE - 1) return finishSession(state);
   return done({
     ...state,
     index: state.index + 1,

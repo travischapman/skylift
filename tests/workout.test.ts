@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EXERCISES } from "../src/exercises";
+import { ROUTINE_SIZE } from "../src/exercises";
 import {
   DEMO_MOVE_MS,
   FULL_MOVE_MS,
@@ -62,7 +62,7 @@ describe("workout state machine", () => {
 
   it("ends the last move on a checkpoint until the daily goal unlocks the sky hoist", () => {
     let state = startWorkout(initialWorkout()).state;
-    for (let i = 0; i < EXERCISES.length - 1; i += 1) {
+    for (let i = 0; i < ROUTINE_SIZE - 1; i += 1) {
       const step = nextMove(state);
       expect(step.justFinished).toBe(false);
       expect(step.sessionEnded).toBe(false);
@@ -85,7 +85,7 @@ describe("workout state machine", () => {
 
   it("completes when the final timer ends and lets a demo reach the checkpoint without a streak", () => {
     let state = startWorkout(initialWorkout()).state;
-    state = { ...state, index: EXERCISES.length - 1, elapsedMs: FULL_MOVE_MS - 10 };
+    state = { ...state, index: ROUTINE_SIZE - 1, elapsedMs: FULL_MOVE_MS - 10 };
     const finish = tick(state, 10);
     expect(finish.state.phase).toBe("checkpoint");
     expect(finish.justFinished).toBe(true);
@@ -95,7 +95,7 @@ describe("workout state machine", () => {
     expect(moveDuration(demo)).toBe(DEMO_MOVE_MS);
     demo = startWorkout(demo).state;
     expect(moveDuration(demo)).toBe(DEMO_MOVE_MS);
-    demo = { ...demo, index: EXERCISES.length - 1 };
+    demo = { ...demo, index: ROUTINE_SIZE - 1 };
     const demoFinish = tick(demo, DEMO_MOVE_MS);
     expect(demoFinish.state.phase).toBe("checkpoint");
     expect(demoFinish.justFinished).toBe(false);
@@ -107,7 +107,7 @@ describe("workout state machine", () => {
   it("replays the finale without finishing again and can return home", () => {
     const ended = nextMove({
       ...startWorkout(initialWorkout()).state,
-      index: EXERCISES.length - 1,
+      index: ROUTINE_SIZE - 1,
     }).state;
     const finished = routeFinish(ended, true);
     expect(finished.phase).toBe("finale");

@@ -141,6 +141,33 @@ describe("daily goal storage", () => {
     expect(setDailyGoal(raised.progress, 9, "2026-06-08").progress.dailyGoal).toBe(5);
   });
 
+  it("counts a light-dumbbell workout the same as a bodyweight one", () => {
+    const bells = completeWorkout({ ...EMPTY_PROGRESS, equipment: "dumbbells" }, "2026-06-01");
+    expect(bells.count).toBe(1);
+    expect(bells.unlocked).toBe(false);
+    expect(bells.progress.equipment).toBe("dumbbells");
+    expect(bells.progress.streak).toBe(0);
+    const body = completeWorkout({ ...EMPTY_PROGRESS, equipment: "bodyweight" }, "2026-06-01");
+    expect(body.count).toBe(bells.count);
+    expect(body.progress.totalWorkouts).toBe(bells.progress.totalWorkouts);
+  });
+
+  it("remembers the equipment choice and both lineups", () => {
+    const progress = {
+      ...EMPTY_PROGRESS,
+      equipment: "dumbbells" as const,
+      routines: {
+        bodyweight: ["jumping-jacks", "frog-squats", "windmill-arms", "high-knees", "superhero-reach"],
+        dumbbells: ["bicep-curls", "goblet-squats", "farmers-march", "front-raises", "tiptoe-raises"],
+      },
+      played: { bodyweight: null, dumbbells: ["bicep-curls"] },
+    };
+    saveProgress(progress);
+    expect(loadProgress()).toEqual(progress);
+    localStorage.setItem("skylift.v1", JSON.stringify({ equipment: "nope" }));
+    expect(loadProgress().equipment).toBe("bodyweight");
+  });
+
   it("persists the goal, today's count, trophies, and mute", () => {
     const progress = completeWorkout({ ...EMPTY_PROGRESS, muted: true, dailyGoal: 4 }, "2026-06-04").progress;
     saveProgress(progress);
@@ -166,6 +193,9 @@ describe("daily goal storage", () => {
       muted: false,
       dailyGoal: 3,
       daily: null,
+      equipment: "bodyweight",
+      routines: { bodyweight: [], dumbbells: [] },
+      played: { bodyweight: null, dumbbells: null },
     });
     localStorage.setItem("skylift.v1", JSON.stringify({
       dailyGoal: 9,

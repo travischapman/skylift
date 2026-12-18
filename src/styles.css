@@ -133,7 +133,7 @@ button { cursor: pointer; }
 
 .mark { width: 52px; height: 34px; display: block; }
 
-h1, h2, .btn, .timer-num strong, .logo, .eyebrow, .mode button, .cue, .tap-hint, .victory h2, .daily-label, .goal-choices button, .checkpoint-detail {
+h1, h2, .btn, .timer-num strong, .logo, .eyebrow, .mode button, .cue, .tap-hint, .victory h2, .daily-label, .goal-choices button, .checkpoint-detail, .equip button {
   font-family: "Fredoka", "Avenir Next", sans-serif;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -162,7 +162,7 @@ h2 { margin: 0 0 10px; font-size: 26px; }
 }
 
 .hero-frame {
-  height: 168px;
+  height: 128px;
   margin: 8px 0;
   overflow: hidden;
   background: linear-gradient(180deg, #e7f6ff, #fff7df);
@@ -351,7 +351,54 @@ h2 { margin: 0 0 10px; font-size: 26px; }
   color: #355072;
 }
 
+.equip {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+
+.equip button {
+  min-height: 48px;
+  border-radius: 16px;
+  border: var(--line);
+  background: rgba(255, 253, 248, 0.75);
+  padding: 6px 8px;
+  line-height: 1.1;
+}
+
+.equip button span, .equip button small { display: block; }
+.equip button small {
+  margin-top: 2px;
+  font-family: "Nunito", "Avenir Next", sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  color: #355072;
+}
+
+.equip button[aria-pressed="true"] {
+  background: #d9f2ff;
+  box-shadow: inset 0 -3px 0 var(--ink);
+}
+
 .moves { margin-top: 18px; }
+
+.moves-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.moves-head h2 { margin: 0; }
+
+.btn-shuffle {
+  min-height: 40px;
+  padding: 0 14px;
+  font-size: 16px;
+  box-shadow: 0 3px 0 var(--ink);
+}
 
 .move-list {
   list-style: none;
