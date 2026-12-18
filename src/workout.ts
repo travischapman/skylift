@@ -3,7 +3,7 @@ import { EXERCISES } from "./exercises";
 export const FULL_MOVE_MS = 20_000;
 export const DEMO_MOVE_MS = 5_000;
 
-export type Phase = "home" | "workout" | "finale";
+export type Phase = "home" | "workout" | "checkpoint" | "finale";
 
 export type WorkoutState = {
   phase: Phase;
@@ -12,12 +12,21 @@ export type WorkoutState = {
   paused: boolean;
   demoMode: boolean;
   replay: number;
+  /** Workouts finished today, including the one that just ended. */
+  finishedCount: number;
+  finishedGoal: number;
+  bonus: boolean;
 };
 
 export type Transition = {
   state: WorkoutState;
-  /** True once, when a full (non-demo) workout first reaches the finale. */
+  /**
+   * True when a full (non-demo) session ends.
+   * Demo sessions leave this false so a streak is not recorded.
+   */
   justFinished: boolean;
+  /** True when the last move of a session ends, demo or not. */
+  sessionEnded: boolean;
 };
 
 export function initialWorkout(): WorkoutState {
@@ -28,6 +37,9 @@ export function initialWorkout(): WorkoutState {
     paused: false,
     demoMode: false,
     replay: 0,
+    finishedCount: 0,
+    finishedGoal: 3,
+    bonus: false,
   };
 }
 
@@ -35,8 +47,8 @@ export function moveDuration(state: WorkoutState): number {
   return state.demoMode ? DEMO_MOVE_MS : FULL_MOVE_MS;
 }
 
-function done(state: WorkoutState, justFinished = false): Transition {
-  return { state, justFinished };
+function done(state: WorkoutState, justFinished = false, sessionEnded = false): Transition {
+  return { state, justFinished, sessionEnded };
 }
 
 export function setDemoMode(state: WorkoutState, demoMode: boolean): WorkoutState {
@@ -58,17 +70,33 @@ export function togglePause(state: WorkoutState): WorkoutState {
   return { ...state, paused: !state.paused };
 }
 
-function toFinale(state: WorkoutState): Transition {
-  if (state.phase === "finale") return done(state);
+function finishSession(state: WorkoutState): Transition {
+  if (state.phase !== "workout") return done(state);
   return done(
-    { ...state, phase: "finale", paused: false, elapsedMs: 0 },
+    { ...state, phase: "checkpoint", paused: false, elapsedMs: 0 },
     !state.demoMode,
+    true,
   );
+}
+
+/** Sky-Hoist plays only when today's goal was just met. Otherwise stay on the checkpoint. */
+export function routeFinish(state: WorkoutState, showFinale: boolean): WorkoutState {
+  return {
+    ...state,
+    phase: showFinale ? "finale" : "checkpoint",
+    paused: false,
+    elapsedMs: 0,
+  };
+}
+
+/** Open the sky hoist from Home after today's goal is already met. */
+export function openReplay(state: WorkoutState): WorkoutState {
+  return { ...state, phase: "finale", paused: false, elapsedMs: 0, replay: state.replay + 1 };
 }
 
 function advance(state: WorkoutState): Transition {
   if (state.phase !== "workout") return done(state);
-  if (state.index >= EXERCISES.length - 1) return toFinale(state);
+  if (state.index >= EXERCISES.length - 1) return finishSession(state);
   return done({
     ...state,
     index: state.index + 1,
@@ -77,7 +105,7 @@ function advance(state: WorkoutState): Transition {
   });
 }
 
-/** Skip to the next move, or the finale after the last one. */
+/** Skip to the next move, or end the session after the last one. */
 export function nextMove(state: WorkoutState): Transition {
   return advance(state);
 }

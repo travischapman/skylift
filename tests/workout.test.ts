@@ -7,8 +7,10 @@ import {
   initialWorkout,
   moveDuration,
   nextMove,
+  openReplay,
   remainingMs,
   replayFinale,
+  routeFinish,
   setDemoMode,
   startWorkout,
   tick,
@@ -22,6 +24,7 @@ describe("workout state machine", () => {
     const started = startWorkout(state);
     state = started.state;
     expect(started.justFinished).toBe(false);
+    expect(started.sessionEnded).toBe(false);
     expect(state.phase).toBe("workout");
     expect(state.index).toBe(0);
     expect(state.elapsedMs).toBe(0);
@@ -50,17 +53,19 @@ describe("workout state machine", () => {
     expect(rolled.state.elapsedMs).toBe(0);
     expect(rolled.state.phase).toBe("workout");
     expect(rolled.justFinished).toBe(false);
+    expect(rolled.sessionEnded).toBe(false);
 
     const dumped = tick(rolled.state, FULL_MOVE_MS * 10);
     expect(dumped.state.index).toBe(2);
     expect(dumped.state.phase).toBe("workout");
   });
 
-  it("skips with next and completes into the finale on the last move", () => {
+  it("ends the last move on a checkpoint until the daily goal unlocks the sky hoist", () => {
     let state = startWorkout(initialWorkout()).state;
     for (let i = 0; i < EXERCISES.length - 1; i += 1) {
       const step = nextMove(state);
       expect(step.justFinished).toBe(false);
+      expect(step.sessionEnded).toBe(false);
       state = step.state;
       expect(state.index).toBe(i + 1);
       expect(state.phase).toBe("workout");
@@ -69,17 +74,22 @@ describe("workout state machine", () => {
     expect(state.paused).toBe(true);
     const finish = nextMove(state);
     expect(finish.justFinished).toBe(true);
-    expect(finish.state.phase).toBe("finale");
+    expect(finish.sessionEnded).toBe(true);
+    expect(finish.state.phase).toBe("checkpoint");
     expect(finish.state.paused).toBe(false);
-    expect(nextMove(finish.state).justFinished).toBe(false);
+    expect(routeFinish(finish.state, false).phase).toBe("checkpoint");
+    const hoist = routeFinish(finish.state, true);
+    expect(hoist.phase).toBe("finale");
+    expect(nextMove(finish.state).sessionEnded).toBe(false);
   });
 
-  it("completes when the final timer ends and ignores demo runs", () => {
+  it("completes when the final timer ends and lets a demo reach the checkpoint without a streak", () => {
     let state = startWorkout(initialWorkout()).state;
     state = { ...state, index: EXERCISES.length - 1, elapsedMs: FULL_MOVE_MS - 10 };
     const finish = tick(state, 10);
-    expect(finish.state.phase).toBe("finale");
+    expect(finish.state.phase).toBe("checkpoint");
     expect(finish.justFinished).toBe(true);
+    expect(finish.sessionEnded).toBe(true);
 
     let demo = setDemoMode(initialWorkout(), true);
     expect(moveDuration(demo)).toBe(DEMO_MOVE_MS);
@@ -87,21 +97,28 @@ describe("workout state machine", () => {
     expect(moveDuration(demo)).toBe(DEMO_MOVE_MS);
     demo = { ...demo, index: EXERCISES.length - 1 };
     const demoFinish = tick(demo, DEMO_MOVE_MS);
-    expect(demoFinish.state.phase).toBe("finale");
+    expect(demoFinish.state.phase).toBe("checkpoint");
     expect(demoFinish.justFinished).toBe(false);
+    expect(demoFinish.sessionEnded).toBe(true);
+    expect(routeFinish(demoFinish.state, true).phase).toBe("finale");
+    expect(routeFinish(demoFinish.state, false).phase).toBe("checkpoint");
   });
 
   it("replays the finale without finishing again and can return home", () => {
-    const finished = nextMove({
+    const ended = nextMove({
       ...startWorkout(initialWorkout()).state,
       index: EXERCISES.length - 1,
     }).state;
+    const finished = routeFinish(ended, true);
+    expect(finished.phase).toBe("finale");
     expect(replayFinale(finished).replay).toBe(1);
     expect(replayFinale(finished).phase).toBe("finale");
     const home = goHome(finished);
     expect(home.phase).toBe("home");
     expect(home.index).toBe(0);
     expect(replayFinale(home).replay).toBe(0);
+    expect(openReplay(home).phase).toBe("finale");
+    expect(openReplay(home).replay).toBe(1);
   });
 
   it("ignores transport controls before a workout starts", () => {

@@ -1,11 +1,38 @@
 const KEY = "skylift.v1";
 
+export const GOAL_CHOICES = [2, 3, 4, 5] as const;
+export type DailyGoal = (typeof GOAL_CHOICES)[number];
+export const DEFAULT_GOAL: DailyGoal = 3;
+
+const GOAL_SET = new Set<number>(GOAL_CHOICES);
+
+export type DailyLog = {
+  date: string;
+  count: number;
+  awarded: boolean;
+};
+
 export type Progress = {
   streak: number;
   totalWorkouts: number;
-  /** Local calendar day, YYYY-MM-DD. */
+  /** Local calendar day the daily goal was last met, YYYY-MM-DD. */
   lastCompletedDate: string | null;
   muted: boolean;
+  dailyGoal: DailyGoal;
+  /** Workouts finished on one local day. A new date starts the count over. */
+  daily: DailyLog | null;
+};
+
+export type Completion = {
+  progress: Progress;
+  count: number;
+  goal: DailyGoal;
+  /** Today's goal is met (this workout or an earlier one). */
+  unlocked: boolean;
+  /** This completion is the one that first met today's goal. */
+  awardedNow: boolean;
+  /** An extra workout after today's goal was already met. */
+  bonus: boolean;
 };
 
 export const EMPTY_PROGRESS: Progress = {
@@ -13,6 +40,8 @@ export const EMPTY_PROGRESS: Progress = {
   totalWorkouts: 0,
   lastCompletedDate: null,
   muted: false,
+  dailyGoal: DEFAULT_GOAL,
+  daily: null,
 };
 
 export function todayKey(date = new Date()): string {
@@ -29,22 +58,130 @@ export function previousDay(key: string): string {
   return todayKey(date);
 }
 
+export function isDailyGoal(value: number): value is DailyGoal {
+  return GOAL_SET.has(value);
+}
+
+export function todayCount(progress: Progress, today: string): number {
+  if (progress.daily?.date !== today) return 0;
+  return progress.daily.count;
+}
+
+export function goalAwarded(progress: Progress, today: string): boolean {
+  return progress.daily?.date === today && progress.daily.awarded;
+}
+
+export function goalMet(progress: Progress, today: string): boolean {
+  return goalAwarded(progress, today) || todayCount(progress, today) >= progress.dailyGoal;
+}
+
+export function dailyGoalLabel(count: number, goal: number, awarded: boolean): string {
+  if (count >= goal) return `${goal} of ${goal} — Sky-Hoist Unlocked!`;
+  if (awarded) return `${count} of ${goal} — Sky-Hoist Unlocked!`;
+  if (count <= 0) return `0 of ${goal} workouts today`;
+  return `${count} of ${goal}`;
+}
+
+export function checkpointMessage(count: number, goal: number, bonus: boolean): { title: string; detail: string } {
+  if (bonus || count > goal) {
+    return {
+      title: "Bonus workout done!",
+      detail: "The sky lift is unlocked. Play it again or do another!",
+    };
+  }
+  const left = Math.max(goal - count, 0);
+  const more = left === 1 ? "1 more" : `${left} more`;
+  return {
+    title: `Workout ${count} of ${goal} done!`,
+    detail: `${more} to lift the weight into the sky!`,
+  };
+}
+
+function ensureToday(progress: Progress, today: string): Progress {
+  if (progress.daily?.date === today) return progress;
+  return { ...progress, daily: { date: today, count: 0, awarded: false } };
+}
+
+function awardDay(progress: Progress, today: string): { progress: Progress; awardedNow: boolean } {
+  if (progress.daily?.date !== today || progress.daily.awarded) {
+    return { progress, awardedNow: false };
+  }
+  const streak = progress.lastCompletedDate === previousDay(today) ? progress.streak + 1 : 1;
+  return {
+    awardedNow: true,
+    progress: {
+      ...progress,
+      streak,
+      totalWorkouts: progress.totalWorkouts + 1,
+      lastCompletedDate: today,
+      daily: { ...progress.daily, awarded: true },
+    },
+  };
+}
+
 /**
- * Count a finished workout.
- * The first session of a calendar day bumps the streak (continuing it when
- * yesterday was completed). Later sessions the same day add a trophy only.
+ * Count one finished workout toward today's goal.
+ * The trophy and day streak update only the first time that goal is met.
+ * A later workout the same day is a bonus and does not add another trophy.
  */
-export function recordWorkout(progress: Progress, today: string): Progress {
-  const already = progress.lastCompletedDate === today;
-  let streak = progress.streak;
-  if (!already) {
-    streak = progress.lastCompletedDate === previousDay(today) ? progress.streak + 1 : 1;
+export function completeWorkout(progress: Progress, today: string): Completion {
+  const started = ensureToday(progress, today);
+  const alreadyAwarded = started.daily!.awarded;
+  const count = started.daily!.count + 1;
+  let next: Progress = {
+    ...started,
+    daily: { date: today, count, awarded: alreadyAwarded },
+  };
+  let awardedNow = false;
+  if (!alreadyAwarded && count >= next.dailyGoal) {
+    const result = awardDay(next, today);
+    next = result.progress;
+    awardedNow = result.awardedNow;
   }
   return {
-    ...progress,
-    streak,
-    totalWorkouts: progress.totalWorkouts + 1,
-    lastCompletedDate: today,
+    progress: next,
+    count,
+    goal: next.dailyGoal,
+    unlocked: awardedNow || alreadyAwarded,
+    awardedNow,
+    bonus: alreadyAwarded,
+  };
+}
+
+/** Remember a parent's daily goal. Lowering it can award a day already earned. */
+export function setDailyGoal(progress: Progress, goal: number, today: string): Completion {
+  const dailyGoal = isDailyGoal(goal) ? goal : progress.dailyGoal;
+  let next: Progress = { ...progress, dailyGoal };
+  let awardedNow = false;
+  if (next.daily?.date === today && next.daily.count >= dailyGoal && !next.daily.awarded) {
+    const result = awardDay(next, today);
+    next = result.progress;
+    awardedNow = result.awardedNow;
+  }
+  return {
+    progress: next,
+    count: todayCount(next, today),
+    goal: dailyGoal,
+    unlocked: goalMet(next, today),
+    awardedNow,
+    bonus: false,
+  };
+}
+
+function sanitizeGoal(value: unknown): DailyGoal {
+  const goal = Number(value);
+  return isDailyGoal(goal) ? goal : DEFAULT_GOAL;
+}
+
+function sanitizeDaily(value: unknown): DailyLog | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Partial<DailyLog>;
+  if (typeof raw.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) return null;
+  const count = Number(raw.count);
+  return {
+    date: raw.date,
+    count: Number.isFinite(count) && count > 0 ? Math.floor(count) : 0,
+    awarded: raw.awarded === true,
   };
 }
 
@@ -59,6 +196,8 @@ function sanitize(value: unknown): Progress {
     totalWorkouts: Number.isFinite(total) && total > 0 ? Math.floor(total) : 0,
     lastCompletedDate: typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
     muted: raw.muted === true,
+    dailyGoal: sanitizeGoal(raw.dailyGoal),
+    daily: sanitizeDaily(raw.daily),
   };
 }
 

@@ -2,19 +2,35 @@ import { Sfx } from "./audio";
 import { mountRig, type Rig } from "./character";
 import { EXERCISES, idlePose } from "./exercises";
 import { mountFinale, type FinaleScene } from "./finale";
-import { loadProgress, recordWorkout, saveProgress, todayKey, type Progress } from "./storage";
+import {
+  checkpointMessage,
+  completeWorkout,
+  dailyGoalLabel,
+  GOAL_CHOICES,
+  goalAwarded,
+  goalMet,
+  loadProgress,
+  saveProgress,
+  setDailyGoal,
+  todayCount,
+  todayKey,
+  type Progress,
+} from "./storage";
 import {
   goHome,
   initialWorkout,
   moveDuration,
   nextMove,
+  openReplay,
   remainingMs,
   replayFinale,
+  routeFinish,
   setDemoMode,
   startWorkout,
   tick,
   togglePause,
   type Phase,
+  type WorkoutState,
 } from "./workout";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -36,6 +52,7 @@ export function startApp(): void {
   let progress = loadProgress();
   audio.setMuted(progress.muted);
   let workout = initialWorkout();
+  let demoCount = 0;
   let screen: Phase | null = null;
   let moveTime = 0;
   let shownSecond = -1;
@@ -72,30 +89,37 @@ export function startApp(): void {
       });
     }
 
+    if (workout.phase === "checkpoint") {
+      hero?.update(idlePose(t), t, HERO_ORIGIN);
+    }
+
     if (workout.phase === "workout") {
       if (!workout.paused) {
         moveTime += dt;
         const step = tick(workout, dt * 1000);
-        const changedMove = step.state.phase === "workout" && step.state.index !== workout.index;
-        const enteredFinale = step.state.phase !== workout.phase;
-        if (step.justFinished) progress = commitWorkout(progress);
-        workout = step.state;
-        if (enteredFinale) {
+        if (step.sessionEnded) {
+          workout = settle(step.state);
           sync();
-        } else if (changedMove) {
-          moveTime = 0;
-          shownSecond = -1;
-          audio.chime();
-          flashCheer();
-          paintWorkout();
         } else {
-          paintTimer(false);
+          const changedMove = step.state.phase === "workout" && step.state.index !== workout.index;
+          workout = step.state;
+          if (changedMove) {
+            moveTime = 0;
+            shownSecond = -1;
+            audio.chime();
+            flashCheer();
+            paintWorkout();
+          } else {
+            paintTimer(false);
+          }
         }
       }
-      const exercise = EXERCISES[workout.index];
-      if (exercise && stage) {
-        const phase = (moveTime % (exercise.cycleMs / 1000)) / (exercise.cycleMs / 1000);
-        stage.update(exercise.poseAt(phase), t, WORK_ORIGIN);
+      if (workout.phase === "workout") {
+        const exercise = EXERCISES[workout.index];
+        if (exercise && stage) {
+          const phase = (moveTime % (exercise.cycleMs / 1000)) / (exercise.cycleMs / 1000);
+          stage.update(exercise.poseAt(phase), t, WORK_ORIGIN);
+        }
       }
     }
 
@@ -110,7 +134,38 @@ export function startApp(): void {
     document.body.classList.toggle("locked", screen !== "home");
     if (screen === "home") renderHome();
     else if (screen === "workout") renderWorkout();
+    else if (screen === "checkpoint") renderCheckpoint();
     else renderFinale();
+  };
+
+  const settle = (state: WorkoutState): WorkoutState => {
+    if (state.demoMode) {
+      demoCount += 1;
+      const goal = progress.dailyGoal;
+      const count = demoCount;
+      const bonus = count > goal;
+      return routeFinish(
+        { ...state, finishedCount: count, finishedGoal: goal, bonus },
+        count >= goal && !bonus,
+      );
+    }
+    const result = completeWorkout(progress, todayKey());
+    progress = result.progress;
+    saveProgress(progress);
+    return routeFinish(
+      {
+        ...state,
+        finishedCount: result.count,
+        finishedGoal: result.goal,
+        bonus: result.bonus,
+      },
+      result.awardedNow,
+    );
+  };
+
+  const repaintHome = () => {
+    teardown();
+    renderHome();
   };
 
   const teardown = () => {
@@ -135,6 +190,7 @@ export function startApp(): void {
           <section class="hero-col">
             <p class="eyebrow">A tiny workout with a giant finish</p>
             <h1>Lift your day up to the sky.</h1>
+            ${dailyCard(progress)}
             <div class="hero-frame sticker">
               <div id="hero-mount"></div>
             </div>
@@ -143,11 +199,12 @@ export function startApp(): void {
               <div class="stat sticker">${trophy()}<span><strong>${progress.totalWorkouts}</strong><small>${progress.totalWorkouts === 1 ? "Trophy" : "Trophies"}</small></span></div>
             </div>
             <button class="btn btn-primary btn-start" id="start" type="button">Start Workout!</button>
+            ${goalMet(progress, todayKey()) ? `<button class="btn btn-ghost btn-replay" id="replay-home" type="button">Replay the Lift!</button>` : ""}
             <div class="mode" role="group" aria-label="Workout length">
               <button type="button" data-mode="full" aria-pressed="${workout.demoMode ? "false" : "true"}">Full workout</button>
               <button type="button" data-mode="quick" aria-pressed="${workout.demoMode ? "true" : "false"}">Quick Demo Mode</button>
             </div>
-            <p class="mode-help" id="mode-help">${workout.demoMode ? "5 seconds each move — a fast preview" : "20 seconds each move"}</p>
+            <p class="mode-help" id="mode-help">${workout.demoMode ? "5 seconds each move — tries today’s goal, streak stays put" : "20 seconds each move"}</p>
           </section>
           <section class="moves">
             <h2>Your five moves</h2>
@@ -182,14 +239,35 @@ export function startApp(): void {
       workout = step.state;
       sync();
     });
+    screenEl.querySelector("#replay-home")?.addEventListener("click", () => {
+      audio.unlock();
+      workout = openReplay(workout);
+      sync();
+    });
     screenEl.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((button) => {
       button.addEventListener("click", () => {
-        workout = setDemoMode(workout, button.dataset.mode === "quick");
+        const quick = button.dataset.mode === "quick";
+        if (quick !== workout.demoMode) demoCount = 0;
+        workout = setDemoMode(workout, quick);
         screenEl.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((other) => {
           other.setAttribute("aria-pressed", String(other === button));
         });
         const help = screenEl.querySelector("#mode-help");
-        if (help) help.textContent = workout.demoMode ? "5 seconds each move — a fast preview" : "20 seconds each move";
+        if (help) {
+          help.textContent = workout.demoMode
+            ? "5 seconds each move — tries today’s goal, streak stays put"
+            : "20 seconds each move";
+        }
+      });
+    });
+    screenEl.querySelectorAll<HTMLButtonElement>("[data-goal]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const goal = Number(button.dataset.goal);
+        const result = setDailyGoal(progress, goal, todayKey());
+        progress = result.progress;
+        saveProgress(progress);
+        demoCount = 0;
+        repaintHome();
       });
     });
     bindMute(screenEl);
@@ -239,6 +317,60 @@ export function startApp(): void {
       workout = goHome(workout);
       sync();
     });
+    bindMute(screenEl);
+  };
+
+  const renderCheckpoint = () => {
+    const message = checkpointMessage(workout.finishedCount, workout.finishedGoal, workout.bonus);
+    const filled = workout.bonus || workout.finishedCount >= workout.finishedGoal
+      ? workout.finishedGoal
+      : workout.finishedCount;
+    screenEl.innerHTML = `
+      <section class="checkpoint">
+        <header class="topbar">
+          <button class="icon-btn" id="home-icon" type="button" aria-label="Back to home">${homeIcon()}</button>
+          ${muteButton()}
+        </header>
+        <div class="hero-frame sticker checkpoint-frame">
+          <div id="checkpoint-mount"></div>
+        </div>
+        <div class="slots slots-inline" aria-hidden="true">${slotRow(workout.finishedGoal, filled)}</div>
+        <h1>${message.title}</h1>
+        <p class="checkpoint-detail">${message.detail}</p>
+        ${workout.demoMode ? `<p class="demo-note">Quick demo — your streak stays put.</p>` : ""}
+        <div class="checkpoint-actions">
+          <button class="btn btn-primary" id="again" type="button">Next Workout</button>
+          ${workout.bonus ? `<button class="btn btn-ghost" id="replay" type="button">Replay the Lift!</button>` : ""}
+          <button class="btn btn-ghost" id="home" type="button">Home</button>
+        </div>
+      </section>
+    `;
+    const mount = svgMount(
+      screenEl.querySelector("#checkpoint-mount")!,
+      HERO_BOX,
+      "xMidYMid meet",
+      "Your workout buddy cheering you on",
+    );
+    hero = mountRig(mount);
+    const beginNext = () => {
+      audio.unlock();
+      moveTime = 0;
+      shownSecond = -1;
+      workout = startWorkout(workout).state;
+      sync();
+    };
+    screenEl.querySelector("#again")!.addEventListener("click", beginNext);
+    screenEl.querySelector("#replay")?.addEventListener("click", () => {
+      audio.unlock();
+      workout = openReplay(workout);
+      sync();
+    });
+    const home = () => {
+      workout = goHome(workout);
+      sync();
+    };
+    screenEl.querySelector("#home")!.addEventListener("click", home);
+    screenEl.querySelector("#home-icon")!.addEventListener("click", home);
     bindMute(screenEl);
   };
 
@@ -292,13 +424,13 @@ export function startApp(): void {
 
   const skip = () => {
     const step = nextMove(workout);
-    const changedMove = step.state.phase === "workout" && step.state.index !== workout.index;
-    if (step.justFinished) progress = commitWorkout(progress);
-    workout = step.state;
-    if (workout.phase === "finale") {
+    if (step.sessionEnded) {
+      workout = settle(step.state);
       sync();
       return;
     }
+    const changedMove = step.state.phase === "workout" && step.state.index !== workout.index;
+    workout = step.state;
     if (changedMove) {
       moveTime = 0;
       shownSecond = -1;
@@ -402,12 +534,6 @@ export function startApp(): void {
   requestAnimationFrame(loop);
 }
 
-function commitWorkout(progress: Progress): Progress {
-  const next = recordWorkout(progress, todayKey());
-  saveProgress(next);
-  return next;
-}
-
 function streakLabel(days: number): string {
   if (days <= 0) return "0 days";
   return days === 1 ? "1 day" : `${days} days`;
@@ -461,6 +587,42 @@ function paintMute(button: HTMLButtonElement, muted: boolean): void {
   button.setAttribute("aria-pressed", String(muted));
   button.setAttribute("aria-label", muted ? "Unmute sounds" : "Mute sounds");
   button.innerHTML = speaker(!muted);
+}
+
+function dailyCard(progress: Progress): string {
+  const today = todayKey();
+  const goal = progress.dailyGoal;
+  const count = todayCount(progress, today);
+  const awarded = goalAwarded(progress, today);
+  const label = dailyGoalLabel(count, goal, awarded);
+  const filled = Math.min(goal, Math.max(0, count));
+  const choices = GOAL_CHOICES.map((choice) => `
+    <button type="button" data-goal="${choice}" aria-pressed="${choice === goal ? "true" : "false"}">${choice}</button>
+  `).join("");
+  return `
+    <section class="daily sticker">
+      <div class="slots" aria-hidden="true">${slotRow(goal, filled)}</div>
+      <p class="daily-label">${label}</p>
+      <div class="goal-pick">
+        <span id="goal-label">Workouts a day</span>
+        <div class="goal-choices" role="group" aria-labelledby="goal-label">${choices}</div>
+      </div>
+    </section>
+  `;
+}
+
+function slotRow(goal: number, filled: number): string {
+  return Array.from({ length: goal }, (_, index) => {
+    const done = index < filled;
+    return `<div class="slot${done ? " filled" : ""}">${slotMark(done)}</div>`;
+  }).join("");
+}
+
+function slotMark(filled: boolean): string {
+  const plate = filled ? "#ffd447" : "#d5e4f2";
+  const bar = filled ? "#fffdf8" : "#e7eef6";
+  const star = filled ? "#ff5d78" : "#c5d4e4";
+  return `<svg viewBox="0 0 72 56" aria-hidden="true"><circle cx="14" cy="34" r="10" fill="${plate}" stroke="#24324b" stroke-width="3"/><circle cx="58" cy="34" r="10" fill="${plate}" stroke="#24324b" stroke-width="3"/><rect x="20" y="29" width="32" height="10" rx="5" fill="${bar}" stroke="#24324b" stroke-width="3"/><path d="M36 6l2.2 4.6 5 .7-3.6 3.5.9 5L36 17.4 31.5 19.8l.9-5-3.6-3.5 5-.7z" fill="${star}" stroke="#24324b" stroke-width="2" stroke-linejoin="round"/></svg>`;
 }
 
 function logo(): string {

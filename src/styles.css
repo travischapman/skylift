@@ -133,7 +133,7 @@ button { cursor: pointer; }
 
 .mark { width: 52px; height: 34px; display: block; }
 
-h1, h2, .btn, .timer-num strong, .logo, .eyebrow, .mode button, .cue, .tap-hint, .victory h2 {
+h1, h2, .btn, .timer-num strong, .logo, .eyebrow, .mode button, .cue, .tap-hint, .victory h2, .daily-label, .goal-choices button, .checkpoint-detail {
   font-family: "Fredoka", "Avenir Next", sans-serif;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -162,11 +162,110 @@ h2 { margin: 0 0 10px; font-size: 26px; }
 }
 
 .hero-frame {
-  height: 250px;
-  margin: 12px 0;
+  height: 168px;
+  margin: 8px 0;
   overflow: hidden;
   background: linear-gradient(180deg, #e7f6ff, #fff7df);
 }
+
+.daily {
+  margin: 0 0 8px;
+  padding: 8px 10px 10px;
+  text-align: center;
+}
+
+.slots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.slot {
+  flex: 1 1 0;
+  max-width: 84px;
+}
+
+.slot svg { width: 100%; height: auto; display: block; }
+
+.daily-label {
+  margin: 2px 0 0;
+  font-size: 20px;
+  line-height: 1.15;
+}
+
+.goal-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: #355072;
+  font-size: 13px;
+}
+
+.goal-choices { display: flex; gap: 6px; }
+
+.goal-choices button {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  border: var(--line);
+  background: rgba(255, 253, 248, 0.75);
+  padding: 0;
+}
+
+.goal-choices button[aria-pressed="true"] {
+  background: #d9f2ff;
+  box-shadow: inset 0 -3px 0 var(--ink);
+}
+
+.btn-replay {
+  width: 100%;
+  margin: -4px 0 12px;
+  min-height: 52px;
+  font-size: 20px;
+}
+
+.checkpoint {
+  width: min(560px, 100%);
+  min-height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  padding:
+    calc(12px + env(safe-area-inset-top))
+    calc(16px + env(safe-area-inset-right))
+    calc(16px + env(safe-area-inset-bottom))
+    calc(16px + env(safe-area-inset-left));
+}
+
+.checkpoint .hero-frame { height: 200px; }
+
+.checkpoint h1 { font-size: clamp(30px, 8vw, 44px); margin-bottom: 6px; }
+
+.checkpoint-detail {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.checkpoint-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.slots-inline {
+  width: min(100%, 340px);
+  margin: 0 auto 8px;
+  padding: 4px 8px 2px;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+}
+.slots-inline .slot { max-width: 72px; }
 
 #hero-mount, .move-art, .stage {
   width: 100%;
@@ -505,13 +604,23 @@ h2 { margin: 0 0 10px; font-size: 26px; }
     gap: 8px 32px;
     align-items: center;
   }
-  .home { padding-top: 8px; padding-bottom: 8px; }
+  .home { padding-top: 4px; padding-bottom: 4px; }
+  h1 { font-size: 44px; margin-bottom: 2px; }
+  .eyebrow { margin-bottom: 0; }
   .move-list { gap: 6px; }
   .mode-help { margin-top: 4px; }
-  .topbar { grid-area: top; }
+  .mode button { min-height: 42px; }
+  .topbar { grid-area: top; margin-bottom: 4px; }
   .hero-col { grid-area: hero; }
   .moves { grid-area: moves; margin-top: 0; }
-  .hero-frame { height: 340px; }
+  .hero-frame { height: 168px; margin: 4px 0; }
+  .daily { margin-bottom: 2px; padding: 4px 8px 6px; }
+  .daily-label { font-size: 18px; }
+  .slot { max-width: 72px; }
+  .stats { margin-bottom: 8px; }
+  .btn-start { min-height: 60px; margin-bottom: 8px; }
+  .btn-replay { min-height: 48px; margin: 0 0 8px; }
+  .checkpoint .hero-frame { height: 240px; }
   .move-art { width: 108px; height: 96px; }
 }
 
