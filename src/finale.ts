@@ -1,5 +1,6 @@
 import { Sfx } from "./audio";
 import { mountRig, type Rig } from "./character";
+import type { HolidayId } from "./holidays";
 import { sampleChoreo } from "./finaleTimeline";
 import { ikArm, localToWorld, METRICS, type Pose, type Pt } from "./pose";
 
@@ -62,6 +63,7 @@ export function mountFinale(
   audio: Sfx,
   hooks: { onBadge: (show: boolean) => void; onBoost: () => void },
   reduced: boolean,
+  holiday: HolidayId = "christmas",
 ): FinaleScene {
   const svg = el("svg", { class: "finale-svg" });
   svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
@@ -189,6 +191,8 @@ export function mountFinale(
   host.append(svg);
 
   const rig: Rig = mountRig(actor, { shadow: false });
+  rig.setOutfit(holiday);
+  paintHolidayGround(holiday, hill, hill2, flowers);
 
   const bits: Bit[] = [];
   let time = 0;
@@ -438,8 +442,8 @@ export function mountFinale(
   }
 
   function paintSky(amount: number): void {
-    const low = ["#6ec8ff", "#d7f3ff", "#fff0c2", "#8ed56c"];
-    const high = ["#12183a", "#3c4e96", "#8eb4ff", "#d7ecff"];
+    const low = FINALE_SKY[holiday].low;
+    const high = FINALE_SKY[holiday].high;
     skyStops.forEach((stop, i) => stop.setAttribute("stop-color", mixHex(low[i], high[i], amount)));
   }
 
@@ -457,6 +461,40 @@ export function mountFinale(
       return badge;
     },
   };
+}
+
+const FINALE_SKY: Record<HolidayId, { low: string[]; high: string[] }> = {
+  christmas: { low: ["#9fd0ff", "#e7f4ff", "#f7fbff", "#eef6ea"], high: ["#1a2748", "#3d5a8a", "#d7ecff", "#f4f7fb"] },
+  halloween: { low: ["#2a1848", "#6a2d78", "#ff8a3d", "#3d2458"], high: ["#12081f", "#3a1858", "#ff8a3d", "#2a1848"] },
+  thanksgiving: { low: ["#ffd27a", "#ffe7b0", "#fff4d6", "#e7b15a"], high: ["#3a2410", "#8a4b18", "#ffd27a", "#f0c27a"] },
+  "new-year": { low: ["#070b24", "#162056", "#2a3d8f", "#12183a"], high: ["#050714", "#12183a", "#3c4e96", "#ffd447"] },
+  valentines: { low: ["#ffd0dc", "#ffe4ea", "#fff1e4", "#ffd6c8"], high: ["#4a1830", "#a33d68", "#ffd0dc", "#ffe4ea"] },
+  "st-patrick": { low: ["#7ed0ff", "#d7f4ff", "#f4ffe8", "#8ed56c"], high: ["#0e2a18", "#1f6a3c", "#b6ee86", "#e7f7ff"] },
+  easter: { low: ["#8fd4ff", "#e7f7ff", "#fff6fb", "#c8efb0"], high: ["#243056", "#6a8ad4", "#f7d6ff", "#e7f7ff"] },
+  "july-fourth": { low: ["#1b2a62", "#3d5aa8", "#ffb36a", "#f0d7a2"], high: ["#0c1430", "#1b2a62", "#e23b4a", "#fffdf8"] },
+};
+
+function paintHolidayGround(
+  holiday: HolidayId,
+  hill: SVGEllipseElement,
+  hill2: SVGEllipseElement,
+  flowers: SVGGElement,
+): void {
+  const ground: Record<HolidayId, [string, string]> = {
+    christmas: ["#f4f7fb", "#ffffff"],
+    halloween: ["#3d2458", "#5a3478"],
+    thanksgiving: ["#e0a15a", "#f0c27a"],
+    "new-year": ["#1b2458", "#2a3d8f"],
+    valentines: ["#ffb7c8", "#ffd0dc"],
+    "st-patrick": ["#7dce62", "#b6ee86"],
+    easter: ["#9edc78", "#c8efb0"],
+    "july-fourth": ["#3d6b45", "#6aa35a"],
+  };
+  hill.setAttribute("fill", ground[holiday][0]);
+  hill2.setAttribute("fill", ground[holiday][1]);
+  if (holiday === "christmas" || holiday === "halloween" || holiday === "thanksgiving" || holiday === "new-year") {
+    flowers.setAttribute("opacity", "0");
+  }
 }
 
 function clientToSvg(svg: SVGSVGElement, x: number, y: number): Pt {

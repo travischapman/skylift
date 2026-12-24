@@ -1,4 +1,5 @@
 import type { Equipment } from "./exercises";
+import { isHolidayChoice, type HolidayChoice } from "./holidays";
 
 const KEY = "skylift.v1";
 
@@ -29,6 +30,8 @@ export type Progress = {
   routines: Record<Equipment, string[]>;
   /** The lineup last used for each mode, so the next one can be different. */
   played: Record<Equipment, string[] | null>;
+  /** Auto follows the nearest holiday. A holiday id is a manual preview. */
+  holiday: HolidayChoice;
 };
 
 export type Completion = {
@@ -53,6 +56,7 @@ export const EMPTY_PROGRESS: Progress = {
   equipment: "bodyweight",
   routines: { bodyweight: [], dumbbells: [] },
   played: { bodyweight: null, dumbbells: null },
+  holiday: "auto",
 };
 
 export function todayKey(date = new Date()): string {
@@ -230,6 +234,7 @@ function sanitize(value: unknown): Progress {
       bodyweight: playedBody.length ? playedBody : null,
       dumbbells: playedBells.length ? playedBells : null,
     },
+    holiday: isHolidayChoice(raw.holiday) ? raw.holiday : "auto",
   };
 }
 

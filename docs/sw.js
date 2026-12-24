@@ -1,4 +1,4 @@
-const CACHE = "skylift-v2";
+const CACHE = "skylift-v3";
 
 /** Paths are relative to this script, so the same file works at /skylift/. */
 const PRECACHE = [

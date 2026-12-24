@@ -10,6 +10,8 @@ import {
   type Exercise,
 } from "./exercises";
 import { mountFinale, type FinaleScene } from "./finale";
+import { HOLIDAY_IDS, HOLIDAYS, isHolidayChoice, resolveHoliday, type HolidayId } from "./holidays";
+import { sceneryMarkup } from "./scenery";
 import {
   checkpointMessage,
   completeWorkout,
@@ -46,8 +48,8 @@ const NS = "http://www.w3.org/2000/svg";
 const CHEERS = ["Nice!", "Super!", "Yes!", "Wow!", "Star!"];
 
 const WORK_BOX = "-260 -430 520 610";
-const HERO_BOX = "-170 -210 340 360";
-const MINI_BOX = "-190 -250 380 410";
+const HERO_BOX = "-160 -236 320 372";
+const MINI_BOX = "-180 -250 360 400";
 const WORK_ORIGIN = { x: 0, y: 24 };
 const HERO_ORIGIN = { x: 0, y: 18 };
 const MINI_ORIGIN = { x: 0, y: 12 };
@@ -69,7 +71,12 @@ export function startApp(): void {
     wake.sync(workout.phase === "workout" && !workout.paused);
   };
   document.addEventListener("visibilitychange", () => {
-    wake.onVisibility(document.visibilityState === "visible");
+    const visible = document.visibilityState === "visible";
+    wake.onVisibility(visible);
+    if (visible && workout.phase === "home" && activeHoliday() !== shownHoliday) {
+      applyTheme();
+      repaintHome();
+    }
   });
   let screen: Phase | null = null;
   let moveTime = 0;
@@ -82,16 +89,24 @@ export function startApp(): void {
   let last = performance.now();
 
   root.innerHTML = `
-    <div class="decor" aria-hidden="true">
-      <div class="sun-glow"></div>
-      <div class="cloud cloud-a"></div>
-      <div class="cloud cloud-b"></div>
-      <div class="cloud cloud-c"></div>
-      <div class="meadow"></div>
-    </div>
+    <div class="decor" id="decor" aria-hidden="true"></div>
     <div id="screen"></div>
   `;
   const screenEl = root.querySelector<HTMLElement>("#screen")!;
+  const decor = root.querySelector<HTMLElement>("#decor")!;
+  let shownHoliday: HolidayId | null = null;
+
+  const activeHoliday = (): HolidayId => resolveHoliday(progress.holiday, new Date());
+
+  const applyTheme = () => {
+    const holiday = activeHoliday();
+    if (holiday === shownHoliday) return holiday;
+    shownHoliday = holiday;
+    document.body.dataset.holiday = holiday;
+    document.body.dataset.sky = HOLIDAYS[holiday].sky;
+    decor.innerHTML = sceneryMarkup(holiday);
+    return holiday;
+  };
 
   const loop = (now: number) => {
     const dt = Math.min(0.1, (now - last) / 1000);
@@ -210,6 +225,7 @@ export function startApp(): void {
         <div class="home-grid">
           <header class="topbar">
             ${logo()}
+            ${holidayPicker(progress, activeHoliday())}
             ${muteButton()}
           </header>
           <section class="hero-col">
@@ -253,14 +269,17 @@ export function startApp(): void {
       </main>
     `;
     const heroMount = svgMount(screenEl.querySelector("#hero-mount")!, HERO_BOX, "xMidYMid meet", "Your workout buddy waving hello");
+    const holiday = applyTheme();
     hero = mountRig(heroMount);
     hero.setProp("none");
+    hero.setOutfit(holiday);
     minis = preview.map((exercise, index) => {
       const mount = svgMount(screenEl.querySelector(`#mini-${index}`)!, MINI_BOX, "xMidYMax meet", "");
       mount.removeAttribute("role");
       mount.setAttribute("aria-hidden", "true");
       const rig = mountRig(mount, { trails: false });
       rig.setProp(exercise.prop);
+      rig.setOutfit(holiday);
       return rig;
     });
     screenEl.querySelector("#start")!.addEventListener("click", () => {
@@ -317,6 +336,14 @@ export function startApp(): void {
       saveProgress(progress);
       repaintHome();
     });
+    screenEl.querySelector<HTMLSelectElement>("#holiday")!.addEventListener("change", (event) => {
+      const value = (event.currentTarget as HTMLSelectElement).value;
+      progress = { ...progress, holiday: isHolidayChoice(value) ? value : "auto" };
+      saveProgress(progress);
+      shownHoliday = null;
+      applyTheme();
+      repaintHome();
+    });
     bindMute(screenEl);
   };
 
@@ -356,6 +383,7 @@ export function startApp(): void {
     drawMat(mount);
     stage = mountRig(mount);
     stage.setProp(exercise.prop);
+    stage.setOutfit(activeHoliday());
     paintTimer(true);
     screenEl.querySelector("#pause")!.addEventListener("click", () => {
       workout = togglePause(workout);
@@ -402,6 +430,7 @@ export function startApp(): void {
       "Your workout buddy cheering you on",
     );
     hero = mountRig(mount);
+    hero.setOutfit(activeHoliday());
     const beginNext = () => {
       audio.unlock();
       moveTime = 0;
@@ -459,7 +488,7 @@ export function startApp(): void {
       onBoost() {
         screenEl.querySelector("#tap-hint")?.classList.add("gone");
       },
-    }, reduced);
+    }, reduced, activeHoliday());
     screenEl.querySelector("#replay")!.addEventListener("click", () => {
       audio.unlock();
       workout = replayFinale(workout);
@@ -584,6 +613,7 @@ export function startApp(): void {
     }
   });
 
+  applyTheme();
   sync();
   requestAnimationFrame(loop);
 }
@@ -598,6 +628,15 @@ function dots(index: number, moves: readonly { name: string }[]): string {
     const state = i < index ? "done" : i === index ? "now" : "";
     return `<span class="dot ${state}" title="${exercise.name}"></span>`;
   }).join("");
+}
+
+function holidayPicker(progress: Progress, active: HolidayId): string {
+  const autoLabel = `Auto · ${HOLIDAYS[active].name}`;
+  const options = [
+    `<option value="auto"${progress.holiday === "auto" ? " selected" : ""}>${autoLabel}</option>`,
+    ...HOLIDAY_IDS.map((id) => `<option value="${id}"${progress.holiday === id ? " selected" : ""}>${HOLIDAYS[id].name}</option>`),
+  ].join("");
+  return `<label class="holiday-badge"><span class="sr-only">Holiday outfit</span><select id="holiday" aria-label="Holiday outfit">${options}</select></label>`;
 }
 
 function equipmentPicker(progress: Progress): string {

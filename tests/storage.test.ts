@@ -161,11 +161,21 @@ describe("daily goal storage", () => {
         dumbbells: ["bicep-curls", "goblet-squats", "farmers-march", "front-raises", "tiptoe-raises"],
       },
       played: { bodyweight: null, dumbbells: ["bicep-curls"] },
+      holiday: "auto" as const,
     };
     saveProgress(progress);
     expect(loadProgress()).toEqual(progress);
     localStorage.setItem("skylift.v1", JSON.stringify({ equipment: "nope" }));
     expect(loadProgress().equipment).toBe("bodyweight");
+  });
+
+  it("remembers a holiday preview and falls back to Auto", () => {
+    saveProgress({ ...EMPTY_PROGRESS, holiday: "halloween" });
+    expect(loadProgress().holiday).toBe("halloween");
+    localStorage.setItem("skylift.v1", JSON.stringify({ holiday: "nope" }));
+    expect(loadProgress().holiday).toBe("auto");
+    localStorage.setItem("skylift.v1", JSON.stringify({ streak: 1 }));
+    expect(loadProgress().holiday).toBe("auto");
   });
 
   it("persists the goal, today's count, trophies, and mute", () => {
@@ -196,6 +206,7 @@ describe("daily goal storage", () => {
       equipment: "bodyweight",
       routines: { bodyweight: [], dumbbells: [] },
       played: { bodyweight: null, dumbbells: null },
+      holiday: "auto",
     });
     localStorage.setItem("skylift.v1", JSON.stringify({
       dailyGoal: 9,

@@ -19,7 +19,7 @@
 html, body {
   margin: 0;
   min-height: 100%;
-  background: #8fd0ff;
+  background: #9fd0ff;
 }
 
 body {
@@ -45,60 +45,63 @@ button { cursor: pointer; }
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  background:
-    radial-gradient(900px 420px at 12% -10%, #fff4c4 0%, transparent 60%),
-    linear-gradient(180deg, #79c8ff 0%, #c5ecff 46%, #e8f8ff 70%, #d9f6b4 70%, var(--meadow) 100%);
+  overflow: hidden;
 }
 
-.sun-glow {
-  position: absolute;
-  top: 4vh;
-  right: 8vw;
-  width: 120px;
-  height: 120px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff6c8 0%, #ffd447 55%, transparent 70%);
-  filter: blur(0.5px);
+.scene { width: 100%; height: 100%; display: block; }
+
+.scene .fall { animation: fall 8s linear infinite; }
+.scene .floaty { animation: floaty 5s ease-in-out infinite; }
+.scene .twinkle { animation: twinkle 2.4s ease-in-out infinite; }
+
+@keyframes fall {
+  from { transform: translateY(-18px); }
+  to { transform: translateY(36px); }
 }
 
-.cloud {
+@keyframes floaty {
+  50% { transform: translateY(-10px); }
+}
+
+@keyframes twinkle {
+  50% { opacity: 0.35; }
+}
+
+.sr-only {
   position: absolute;
-  background: #fffdf8;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.holiday-badge select {
+  max-width: 148px;
+  min-height: 40px;
   border: var(--line);
-  border-radius: 40px;
-  height: 36px;
-  opacity: 0.9;
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 3px 0 var(--ink);
+  padding: 0 6px;
+  font-size: 13px;
 }
 
-.cloud::before, .cloud::after {
-  content: "";
-  position: absolute;
-  background: #fffdf8;
-  border: var(--line);
-  border-radius: 50%;
+body[data-sky="night"] h1,
+body[data-sky="night"] .eyebrow,
+body[data-sky="night"] .mode-help,
+body[data-sky="night"] .count,
+body[data-sky="dusk"] h1,
+body[data-sky="dusk"] .eyebrow,
+body[data-sky="dusk"] .mode-help,
+body[data-sky="dusk"] .count {
+  color: #fffdf8;
+  text-shadow: 0 2px 0 #24324b, 0 0 10px #24324b;
 }
 
-.cloud-a { width: 110px; top: 18vh; right: 5vw; left: auto; animation: drift 18s linear infinite; }
-.cloud-a::before { width: 42px; height: 42px; top: -24px; left: 18px; }
-.cloud-a::after { width: 32px; height: 32px; top: -14px; left: 52px; }
-.cloud-b { width: 84px; top: 34vh; right: 18vw; left: auto; animation: drift 24s linear infinite reverse; }
-.cloud-b::before { width: 34px; height: 34px; top: -18px; left: 16px; }
-.cloud-c { width: 54px; top: 13vh; right: 26vw; left: auto; animation: drift 30s linear infinite; opacity: 0.8; }
-.cloud-c::before { width: 28px; height: 28px; top: -14px; left: 14px; }
-
-.meadow {
-  position: absolute;
-  left: -10%;
-  right: -10%;
-  bottom: -40px;
-  height: 18vh;
-  background: radial-gradient(80% 100% at 50% 100%, #b6ee86, var(--meadow));
-  border-radius: 50% 50% 0 0;
-}
-
-@keyframes drift {
-  from { transform: translateX(0); }
-  to { transform: translateX(28px); }
+body[data-sky="night"] .moves-head h2,
+body[data-sky="dusk"] .moves-head h2 {
+  color: #fffdf8;
+  text-shadow: 0 2px 0 #24324b;
 }
 
 #screen { position: relative; z-index: 1; }
@@ -124,14 +127,20 @@ button { cursor: pointer; }
 .logo {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-family: "Fredoka", "Avenir Next", sans-serif;
-  font-size: 28px;
+  font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.03em;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 16px;
+  padding: 2px 8px 2px 4px;
+  box-shadow: 0 3px 0 var(--ink);
 }
 
-.mark { width: 52px; height: 34px; display: block; }
+.mark { width: 40px; height: 26px; display: block; }
+
 
 h1, h2, .btn, .timer-num strong, .logo, .eyebrow, .mode button, .cue, .tap-hint, .victory h2, .daily-label, .goal-choices button, .checkpoint-detail, .equip button {
   font-family: "Fredoka", "Avenir Next", sans-serif;
@@ -162,7 +171,7 @@ h2 { margin: 0 0 10px; font-size: 26px; }
 }
 
 .hero-frame {
-  height: 128px;
+  height: 168px;
   margin: 8px 0;
   overflow: hidden;
   background: linear-gradient(180deg, #e7f6ff, #fff7df);
@@ -559,8 +568,16 @@ h2 { margin: 0 0 10px; font-size: 26px; }
   position: fixed;
   inset: 0;
   z-index: 5;
-  background: #79c8ff;
+  background: #9fd0ff;
 }
+
+body[data-holiday="halloween"] .finale { background: #2a1848; }
+body[data-holiday="new-year"] .finale { background: #070b24; }
+body[data-holiday="july-fourth"] .finale { background: #1b2a62; }
+body[data-holiday="thanksgiving"] .finale { background: #ffd27a; }
+body[data-holiday="valentines"] .finale { background: #ffd0dc; }
+body[data-holiday="st-patrick"] .finale { background: #7ed0ff; }
+body[data-holiday="easter"] .finale { background: #8fd4ff; }
 
 .finale-stage, .finale-svg { position: absolute; inset: 0; }
 
@@ -678,6 +695,6 @@ h2 { margin: 0 0 10px; font-size: 26px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cloud, .cheer, .timer-num.tick strong, .btn-start { animation: none; }
+  .scene .fall, .scene .floaty, .scene .twinkle, .cheer, .timer-num.tick strong, .btn-start { animation: none; }
   .victory, .finale-actions, .tap-hint { transition: none; }
 }

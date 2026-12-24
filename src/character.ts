@@ -1,3 +1,4 @@
+import type { HolidayId } from "./holidays";
 import {
   METRICS,
   poseToPoints,
@@ -80,6 +81,8 @@ export type Rig = {
   update: (raw: Pose, time: number, origin: Pt) => DrawnPose;
   /** Show mini dumbbells in the hands. `single` is one weight held by both hands. */
   setProp: (prop: PropKind) => void;
+  /** Dress the buddy for a holiday. Poses and dumbbells stay the same. */
+  setOutfit: (holiday: HolidayId) => void;
   destroy: () => void;
 };
 
@@ -133,7 +136,7 @@ export function mountRig(parent: SVGElement, options: { shadow?: boolean; trails
   const jerseyL = el("path", { fill: WHITE, stroke: "none" });
   const jerseyR = el("path", { fill: WHITE, stroke: "none" });
   const collar = el("path", { fill: "none", stroke: WHITE, "stroke-width": "5", "stroke-linecap": "round" });
-  const emblem = el("path", { d: starPath(9), fill: BAND, stroke: INK, "stroke-width": "1.6", "stroke-linejoin": "round" });
+  const emblem = el("g");
   const neck = el("ellipse", { fill: `url(#${uid}-skin)` });
   outlined(neck, 2.2);
   const shoulderL = el("circle", { r: "15", fill: `url(#${uid}-skin)`, stroke: "none" });
@@ -211,8 +214,10 @@ export function mountRig(parent: SVGElement, options: { shadow?: boolean; trails
   const cavity = el("ellipse", { cx: "0", fill: "#442433", stroke: "none" });
   const tongue = el("ellipse", { cx: "0", fill: "#ff8aa0", stroke: "none" });
   const teeth = el("rect", { x: "-8", width: "16", height: "5", rx: "2", fill: WHITE, stroke: "none" });
+  const hatBack = el("g");
+  const hatFront = el("g");
   head.append(
-    hairCap, hairHi, earL, earR, skull, skullHi, spikes, band, bandHi,
+    hatBack, hairCap, hairHi, earL, earR, skull, skullHi, spikes, band, bandHi, hatFront,
     blushL, blushR, eyeL.group, eyeR.group, browL, browR, nose, cavity, tongue, teeth, mouth,
   );
 
@@ -255,6 +260,49 @@ export function mountRig(parent: SVGElement, options: { shadow?: boolean; trails
   parent.append(...(withShadow ? [shadow] : []), root);
 
   let prop: PropKind = "none";
+  const shirtStops = shirtGrad.querySelectorAll("stop");
+
+  const setOutfit = (holiday: HolidayId) => {
+    const outfit = OUTFITS[holiday];
+    shirtStops[0]?.setAttribute("stop-color", outfit.shirtHi);
+    shirtStops[1]?.setAttribute("stop-color", outfit.shirt);
+    shirtStops[2]?.setAttribute("stop-color", outfit.shirtShade);
+    shorts.setAttribute("fill", outfit.shorts);
+    waist.setAttribute("fill", outfit.waist);
+    jerseyL.setAttribute("fill", outfit.stripe);
+    jerseyR.setAttribute("fill", outfit.stripe);
+    shortStripeL.setAttribute("fill", outfit.stripe);
+    shortStripeR.setAttribute("fill", outfit.stripe);
+    collar.setAttribute("stroke", outfit.stripe);
+    band.setAttribute("fill", outfit.band);
+    cape.setAttribute("fill", outfit.cape);
+    cape.setAttribute("stroke", outfit.capeIn);
+    paintEmblem(emblem, outfit.emblem, outfit.emblemFill);
+    for (const shoe of [shoeL, shoeR]) {
+      shoe.querySelector("[data-part='body']")?.setAttribute("fill", outfit.shoe);
+      shoe.querySelector("[data-part='heel']")?.setAttribute("fill", outfit.heel);
+      shoe.querySelector("[data-part='sole']")?.setAttribute("fill", outfit.heel);
+      shoe.querySelector("[data-part='stripe']")?.setAttribute("stroke", outfit.sole);
+    }
+    const wearsHat = outfit.hat !== "band";
+    band.setAttribute("opacity", wearsHat ? "0" : "1");
+    bandHi.setAttribute("opacity", wearsHat ? "0" : "0.8");
+    spikes.setAttribute("opacity", wearsHat && outfit.hat !== "bunny" && outfit.hat !== "bat" ? "0" : "1");
+    hatBack.replaceChildren();
+    hatFront.replaceChildren();
+    if (outfit.hat === "bunny") hatBack.append(bunnyEars());
+    if (outfit.hat !== "band" && outfit.hat !== "bunny") hatFront.append(makeHat(outfit.hat));
+    if (holiday === "july-fourth") {
+      const star = el("path", { d: starPath(7), fill: WHITE, stroke: INK, "stroke-width": "1.4", "stroke-linejoin": "round" });
+      star.setAttribute("transform", "translate(0 -32)");
+      hatFront.append(star);
+    }
+    if (holiday === "valentines") {
+      const heart = el("path", { d: "M0 5 C-7 0-6-6 0-2 C6-6 7 0 0 5Z", fill: WHITE, stroke: INK, "stroke-width": "1.3" });
+      heart.setAttribute("transform", "translate(0 -32)");
+      hatFront.append(heart);
+    }
+  };
   const history: Record<TrailName, Pt[]> = { lhand: [], rhand: [], lfoot: [], rfoot: [] };
   let prevY = 0;
   let prevTime = 0;
@@ -446,11 +494,14 @@ export function mountRig(parent: SVGElement, options: { shadow?: boolean; trails
     return { pose: posed, points: pts };
   };
 
+  setOutfit("christmas");
+
   return {
     update,
     setProp(next) {
       prop = next;
     },
+    setOutfit,
     destroy() {
       defs.remove();
       shadow.remove();
@@ -491,21 +542,25 @@ function paintShoe(group: SVGGElement): void {
   const sock = el("path", {
     d: "M-11-14 H11 V-1 H-11 Z",
     fill: WHITE,
+    "data-part": "sock",
   });
   outlined(sock, 2.2);
   const sole = el("path", {
     d: "M-16 8 C-18 18-8 22 6 22 H16 C24 20 24 12 18 8 Z",
     fill: SHOE_NAVY,
+    "data-part": "sole",
   });
   outlined(sole, 2.2);
   const body = el("path", {
     d: "M-15-4 C-18 6-14 14-2 16 H12 C22 14 22 6 16-2 C10-10 2-10-15-4Z",
     fill: SHOE,
+    "data-part": "body",
   });
   outlined(body, 2.3);
   const heel = el("path", {
     d: "M-15-4 C-10-8-6-6-4 2 C-10 6-14 4-15-4Z",
     fill: SHOE_NAVY,
+    "data-part": "heel",
   });
   outlined(heel, 2);
   const stripe = el("path", {
@@ -514,8 +569,9 @@ function paintShoe(group: SVGGElement): void {
     stroke: SOLE,
     "stroke-width": "3.4",
     "stroke-linecap": "round",
+    "data-part": "stripe",
   });
-  const toe = el("ellipse", { cx: "12", cy: "3", rx: "6.5", ry: "5", fill: WHITE });
+  const toe = el("ellipse", { cx: "12", cy: "3", rx: "6.5", ry: "5", fill: WHITE, "data-part": "toe" });
   outlined(toe, 1.8);
   group.append(sock, sole, body, heel, stripe, toe);
 }
@@ -645,4 +701,194 @@ function makeEye(): { group: SVGGElement; place: (x: number, y: number, open: nu
       shine2.setAttribute("cy", "3.4");
     },
   };
+}
+
+type HatKind = "band" | "santa" | "party" | "bunny" | "leprechaun" | "pilgrim" | "bat";
+type EmblemKind = "star" | "tree" | "heart" | "shamrock" | "egg" | "leaf" | "pumpkin" | "spark";
+
+type Outfit = {
+  shirtHi: string;
+  shirt: string;
+  shirtShade: string;
+  shorts: string;
+  waist: string;
+  stripe: string;
+  band: string;
+  sole: string;
+  shoe: string;
+  heel: string;
+  emblem: EmblemKind;
+  emblemFill: string;
+  hat: HatKind;
+  cape: string;
+  capeIn: string;
+};
+
+const OUTFITS: Record<HolidayId, Outfit> = {
+  christmas: {
+    shirtHi: "#ff8a8a", shirt: "#e23b4a", shirtShade: "#b42338",
+    shorts: "#1f8a4c", waist: "#146338", stripe: WHITE,
+    band: "#e23b4a", sole: "#1f8a4c", shoe: "#fffdf8", heel: "#1f8a4c",
+    emblem: "tree", emblemFill: "#1f8a4c", hat: "santa",
+    cape: "#e23b4a", capeIn: "#b42338",
+  },
+  halloween: {
+    shirtHi: "#ffb15a", shirt: "#ff8a1f", shirtShade: "#e06a00",
+    shorts: "#6d3cc9", waist: "#4c2494", stripe: "#ffe08a",
+    band: "#6d3cc9", sole: "#6d3cc9", shoe: "#fff6e8", heel: "#4c2494",
+    emblem: "pumpkin", emblemFill: "#ffe08a", hat: "bat",
+    cape: "#6d3cc9", capeIn: "#4c2494",
+  },
+  thanksgiving: {
+    shirtHi: "#f0b15a", shirt: "#d9782c", shirtShade: "#a85418",
+    shorts: "#8a4b28", waist: "#5c3018", stripe: "#ffe7b0",
+    band: "#e0a100", sole: "#c9842a", shoe: "#fff6e4", heel: "#8a4b28",
+    emblem: "leaf", emblemFill: "#ffe08a", hat: "pilgrim",
+    cape: "#d9782c", capeIn: "#a85418",
+  },
+  "new-year": {
+    shirtHi: "#6d7cff", shirt: "#243a8a", shirtShade: "#16245c",
+    shorts: "#1b2a62", waist: "#10183c", stripe: "#ffd447",
+    band: "#ffd447", sole: "#ffd447", shoe: "#fffdf8", heel: "#243a8a",
+    emblem: "spark", emblemFill: "#ffd447", hat: "party",
+    cape: "#ffd447", capeIn: "#d4a017",
+  },
+  valentines: {
+    shirtHi: "#ff9ab0", shirt: "#ff4d78", shirtShade: "#d62855",
+    shorts: "#ff7aa2", waist: "#c43d68", stripe: WHITE,
+    band: "#ff4d78", sole: "#ff4d78", shoe: "#fff7fa", heel: "#d62855",
+    emblem: "heart", emblemFill: WHITE, hat: "band",
+    cape: "#ff4d78", capeIn: "#d62855",
+  },
+  "st-patrick": {
+    shirtHi: "#7ddea0", shirt: "#1fad57", shirtShade: "#147a3c",
+    shorts: "#148a45", waist: "#0e6230", stripe: "#ffe08a",
+    band: "#1fad57", sole: "#e0a100", shoe: "#f4fff6", heel: "#147a3c",
+    emblem: "shamrock", emblemFill: "#d8ffe4", hat: "leprechaun",
+    cape: "#1fad57", capeIn: "#147a3c",
+  },
+  easter: {
+    shirtHi: "#f7d6ff", shirt: "#c9a6f2", shirtShade: "#9b74d4",
+    shorts: "#9fe0c8", waist: "#6cbc9e", stripe: WHITE,
+    band: "#f4b6d2", sole: "#f4b6d2", shoe: "#fffdf8", heel: "#9b74d4",
+    emblem: "egg", emblemFill: "#fff4b0", hat: "bunny",
+    cape: "#f4b6d2", capeIn: "#d484a8",
+  },
+  "july-fourth": {
+    shirtHi: "#6ea8ff", shirt: "#2457c5", shirtShade: "#163a8a",
+    shorts: "#e23b4a", waist: "#a32032", stripe: WHITE,
+    band: "#2457c5", sole: "#e23b4a", shoe: "#fffdf8", heel: "#2457c5",
+    emblem: "star", emblemFill: WHITE, hat: "band",
+    cape: "#e23b4a", capeIn: "#a32032",
+  },
+};
+
+function paintEmblem(group: SVGGElement, kind: EmblemKind, fill: string): void {
+  group.replaceChildren();
+  const mark = (node: SVGElement) => {
+    node.setAttribute("fill", fill);
+    node.setAttribute("stroke", INK);
+    node.setAttribute("stroke-width", "1.5");
+    node.setAttribute("stroke-linejoin", "round");
+    group.append(node);
+  };
+  if (kind === "star" || kind === "spark") {
+    mark(el("path", { d: starPath(kind === "spark" ? 10 : 9) }));
+    return;
+  }
+  if (kind === "heart") {
+    mark(el("path", { d: "M0 7 C-9 1-8-7 0-3 C8-7 9 1 0 7Z" }));
+    return;
+  }
+  if (kind === "tree") {
+    mark(el("path", { d: "M0-10 L8 1 H3 V8 H-3 V1 H-8Z" }));
+    return;
+  }
+  if (kind === "leaf") {
+    mark(el("path", { d: "M0 9 C-8 4-8-6 0-10 C8-6 8 4 0 9Z" }));
+    group.append(el("path", { d: "M0 8 V-6", fill: "none", stroke: INK, "stroke-width": "1.4" }));
+    return;
+  }
+  if (kind === "egg") {
+    mark(el("ellipse", { rx: "7", ry: "9" }));
+    group.append(el("path", { d: "M-5-1 Q0 2 5-1", fill: "none", stroke: "#ff8ab0", "stroke-width": "1.6" }));
+    return;
+  }
+  if (kind === "pumpkin") {
+    mark(el("ellipse", { rx: "9", ry: "7.5" }));
+    group.append(el("rect", { x: "-1.6", y: "-11", width: "3.2", height: "4", rx: "1", fill: "#3e8f45", stroke: INK, "stroke-width": "1.2" }));
+    return;
+  }
+  mark(el("circle", { cx: "-4.2", cy: "-2.2", r: "4.1" }));
+  mark(el("circle", { cx: "4.2", cy: "-2.2", r: "4.1" }));
+  mark(el("circle", { cx: "0", cy: "3.4", r: "4.1" }));
+}
+
+function bunnyEars(): SVGGElement {
+  const g = el("g");
+  for (const side of [-1, 1]) {
+    const ear = el("ellipse", {
+      cx: String(side * 16), cy: "-58", rx: "11", ry: "28",
+      fill: WHITE, transform: `rotate(${side * 16} ${side * 16} -40)`,
+    });
+    outlined(ear, 2.2);
+    const inner = el("ellipse", {
+      cx: String(side * 16), cy: "-58", rx: "5.5", ry: "18",
+      fill: "#ffb6d0", stroke: "none", transform: `rotate(${side * 16} ${side * 16} -40)`,
+    });
+    g.append(ear, inner);
+  }
+  return g;
+}
+
+function makeHat(kind: Exclude<HatKind, "band" | "bunny">): SVGGElement {
+  const g = el("g");
+  if (kind === "santa") {
+    const cap = el("path", { d: "M-34-28 Q-8-78 28-46 Q8-40-6-30 Q-18-24-34-28Z", fill: "#e23b4a" });
+    outlined(cap, 2.2);
+    const brim = el("path", { d: "M-40-28 Q0-44 40-26 Q0-14-40-28Z", fill: WHITE });
+    outlined(brim, 2.2);
+    const pom = el("circle", { cx: "30", cy: "-48", r: "9", fill: WHITE });
+    outlined(pom, 2);
+    g.append(cap, brim, pom);
+    return g;
+  }
+  if (kind === "party") {
+    const cone = el("path", { d: "M-18-30 L2-86 L22-28 Z", fill: "#ffd447" });
+    outlined(cone, 2.2);
+    g.append(cone);
+    g.append(el("path", { d: "M-10-46 L14-42", fill: "none", stroke: "#ff5d78", "stroke-width": "4", "stroke-linecap": "round" }));
+    g.append(el("path", { d: "M-4-62 L10-58", fill: "none", stroke: "#4dabf7", "stroke-width": "4", "stroke-linecap": "round" }));
+    const pom = el("circle", { cx: "2", cy: "-88", r: "7", fill: "#ff5d78" });
+    outlined(pom, 2);
+    g.append(pom);
+    return g;
+  }
+  if (kind === "leprechaun") {
+    const brim = el("ellipse", { cx: "0", cy: "-30", rx: "40", ry: "8", fill: "#1fad57" });
+    outlined(brim, 2.2);
+    const crown = el("path", { d: "M-22-30 V-62 Q0-70 22-62 V-30 Z", fill: "#178a45" });
+    outlined(crown, 2.2);
+    const buckle = el("rect", { x: "-8", y: "-42", width: "16", height: "10", rx: "2", fill: "#ffd447" });
+    outlined(buckle, 1.6);
+    g.append(brim, crown, buckle);
+    return g;
+  }
+  if (kind === "pilgrim") {
+    const brim = el("ellipse", { cx: "0", cy: "-28", rx: "42", ry: "8", fill: "#2a2430" });
+    outlined(brim, 2.2);
+    const crown = el("path", { d: "M-20-28 V-58 Q0-66 20-58 V-28 Z", fill: "#3a3144" });
+    outlined(crown, 2.2);
+    const buckle = el("rect", { x: "-8", y: "-40", width: "16", height: "10", rx: "2", fill: "#ffd447" });
+    outlined(buckle, 1.6);
+    g.append(brim, crown, buckle);
+    return g;
+  }
+  const bandArc = el("path", { d: "M-34-28 Q0-46 34-26", fill: "none", stroke: "#6d3cc9", "stroke-width": "7", "stroke-linecap": "round" });
+  const wingL = el("path", { d: "M-8-40 Q-28-62-40-36 Q-24-42-18-30Z", fill: "#6d3cc9" });
+  const wingR = el("path", { d: "M8-40 Q28-62 40-36 Q24-42 18-30Z", fill: "#6d3cc9" });
+  outlined(wingL, 2);
+  outlined(wingR, 2);
+  g.append(bandArc, wingL, wingR);
+  return g;
 }

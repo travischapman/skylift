@@ -6,7 +6,9 @@ The sky hoist waits until today's workout goal is met. The goal starts at 3 and 
 
 Home can switch between No Weights and Light Dumbbells (5–10 lb, slow and steady). Both modes count the same toward the daily goal. Each workout draws a fresh five moves from its library, and Shuffle rolls another set. While a workout is running, the page asks the screen to stay awake.
 
-Everything stays on the device. The daily count, streak, trophies, goal, and mute setting live in `localStorage`, keyed by the local date. There is no account and no server.
+The buddy and the background follow the nearest holiday: New Year's, Valentine's Day, St. Patrick's Day, Easter, the Fourth of July, Halloween, Thanksgiving, or Christmas. Easter and Thanksgiving are computed for the current year. A small Home menu can preview any holiday, or switch back to Auto. That choice stays on the device.
+
+Everything stays on the device. The daily count, streak, trophies, goal, mute setting, and holiday choice live in `localStorage`, keyed by the local date. There is no account and no server.
 
 ## Run it
 
